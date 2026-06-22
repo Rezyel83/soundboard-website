@@ -219,14 +219,12 @@
       grid-column: 1/-1;
     }
 
-    .size-warning {
-      color: #ff9955;
+    .status {
+      color: var(--muted);
       font-size: 0.8rem;
       margin-bottom: 10px;
-      display: none;
+      min-height: 20px;
     }
-
-    .size-warning.visible { display: block; }
   </style>
 </head>
 <body>
@@ -243,7 +241,7 @@
     <span>MP3, WAV, OGG – reinziehen oder klicken</span>
   </div>
 
-  <p class="size-warning" id="sizeWarning">⚠️ Datei zu groß! Bitte unter 4MB bleiben.</p>
+  <p class="status" id="status"></p>
 
   <div class="name-prompt" id="namePrompt">
     <span id="fileName">–</span>
@@ -255,24 +253,51 @@
   <div class="grid" id="grid"></div>
 
   <script>
-    let sounds = [];
+    // ── IndexedDB Setup ───────────────────────────────────────────────────
+    let db;
     let pendingFile = null;
     let currentAudio = null;
+    let sounds = [];
 
-    function load() {
-      try { sounds = JSON.parse(localStorage.getItem('sb_sounds') || '[]'); }
-      catch { sounds = []; }
-      render();
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('soundboard', 1);
+        req.onupgradeneeded = e => {
+          e.target.result.createObjectStore('sounds', { keyPath: 'id' });
+        };
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror   = e => reject(e);
+      });
     }
 
-    function save() {
-      try {
-        localStorage.setItem('sb_sounds', JSON.stringify(sounds));
-      } catch(e) {
-        alert('Speicher voll! Lösch ein paar Sounds.');
-      }
+    function getAllSounds() {
+      return new Promise((resolve, reject) => {
+        const tx  = db.transaction('sounds', 'readonly');
+        const req = tx.objectStore('sounds').getAll();
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror   = e => reject(e);
+      });
     }
 
+    function putSound(sound) {
+      return new Promise((resolve, reject) => {
+        const tx  = db.transaction('sounds', 'readwrite');
+        const req = tx.objectStore('sounds').put(sound);
+        req.onsuccess = () => resolve();
+        req.onerror   = e => reject(e);
+      });
+    }
+
+    function removeSound(id) {
+      return new Promise((resolve, reject) => {
+        const tx  = db.transaction('sounds', 'readwrite');
+        const req = tx.objectStore('sounds').delete(id);
+        req.onsuccess = () => resolve();
+        req.onerror   = e => reject(e);
+      });
+    }
+
+    // ── Render ────────────────────────────────────────────────────────────
     function render(filter = '') {
       const grid = document.getElementById('grid');
       const list = filter
@@ -296,6 +321,7 @@
       `).join('');
     }
 
+    // ── Play ──────────────────────────────────────────────────────────────
     function playSound(id) {
       const sound = sounds.find(s => s.id === id);
       if (!sound) return;
@@ -306,49 +332,43 @@
         document.querySelectorAll('.sound-card').forEach(c => c.classList.remove('playing'));
       }
 
-      const loopBtn = document.getElementById('loop-' + id);
-      const isLoop  = loopBtn?.classList.contains('active');
-
-      const audio = new Audio(sound.dataUrl);
-      audio.loop = isLoop;
+      const isLoop = document.getElementById('loop-' + id)?.classList.contains('active');
+      const url    = URL.createObjectURL(new Blob([sound.buffer], { type: sound.type }));
+      const audio  = new Audio(url);
+      audio.loop   = isLoop;
       audio.play();
       currentAudio = audio;
 
       const card = document.getElementById('card-' + id);
       card?.classList.add('playing');
-      audio.onended = () => card?.classList.remove('playing');
+      audio.onended = () => {
+        card?.classList.remove('playing');
+        URL.revokeObjectURL(url);
+      };
     }
 
     function toggleLoop(id) {
       document.getElementById('loop-' + id)?.classList.toggle('active');
     }
 
-    function deleteSound(id) {
+    // ── Delete ────────────────────────────────────────────────────────────
+    async function deleteSound(id) {
       if (!confirm('Sound löschen?')) return;
+      await removeSound(id);
       sounds = sounds.filter(s => s.id !== id);
-      save();
       render(document.getElementById('search').value);
     }
 
+    // ── Upload ────────────────────────────────────────────────────────────
     function handleFile(file) {
       if (!file || !file.type.startsWith('audio/')) return;
-
-      const warning = document.getElementById('sizeWarning');
-      if (file.size > 4 * 1024 * 1024) {
-        warning.classList.add('visible');
-        return;
-      }
-      warning.classList.remove('visible');
-
       pendingFile = file;
       document.getElementById('fileName').textContent = file.name;
       document.getElementById('nameInput').value = file.name.replace(/\.[^.]+$/, '');
       document.getElementById('namePrompt').classList.add('visible');
     }
 
-    document.getElementById('fileInput').addEventListener('change', e => {
-      handleFile(e.target.files[0]);
-    });
+    document.getElementById('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
 
     const area = document.getElementById('uploadArea');
     area.addEventListener('dragover', e => { e.preventDefault(); area.classList.add('drag'); });
@@ -359,20 +379,29 @@
       handleFile(e.dataTransfer.files[0]);
     });
 
-    document.getElementById('saveBtn').addEventListener('click', () => {
+    document.getElementById('saveBtn').addEventListener('click', async () => {
       const name = document.getElementById('nameInput').value.trim();
       if (!name || !pendingFile) return;
 
-      const reader = new FileReader();
-      reader.onload = e => {
-        sounds.push({ id: Date.now().toString(), name, dataUrl: e.target.result });
-        save();
-        render(document.getElementById('search').value);
-        document.getElementById('namePrompt').classList.remove('visible');
-        document.getElementById('fileInput').value = '';
-        pendingFile = null;
+      document.getElementById('status').textContent = 'Speichern...';
+
+      const buffer = await pendingFile.arrayBuffer();
+      const sound  = {
+        id:     Date.now().toString(),
+        name,
+        buffer,
+        type: pendingFile.type
       };
-      reader.readAsDataURL(pendingFile);
+
+      await putSound(sound);
+      sounds.push(sound);
+      render(document.getElementById('search').value);
+
+      document.getElementById('status').textContent = '✅ Gespeichert!';
+      setTimeout(() => document.getElementById('status').textContent = '', 2000);
+      document.getElementById('namePrompt').classList.remove('visible');
+      document.getElementById('fileInput').value = '';
+      pendingFile = null;
     });
 
     document.getElementById('cancelBtn').addEventListener('click', () => {
@@ -381,11 +410,14 @@
       document.getElementById('fileInput').value = '';
     });
 
-    document.getElementById('search').addEventListener('input', e => {
-      render(e.target.value);
-    });
+    document.getElementById('search').addEventListener('input', e => render(e.target.value));
 
-    load();
+    // ── Init ──────────────────────────────────────────────────────────────
+    openDB().then(async database => {
+      db = database;
+      sounds = await getAllSounds();
+      render();
+    });
   </script>
 </body>
 </html>
