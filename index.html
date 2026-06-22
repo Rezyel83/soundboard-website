@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Soundboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:      #0a0f0a;
+      --surface: #111a11;
+      --card:    #162016;
+      --border:  #2a3f2a;
+      --green1:  #1db954;
+      --green2:  #145c30;
+      --green3:  #0d3b20;
+      --text:    #d4f0d4;
+      --muted:   #6a8f6a;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Courier New', monospace;
+      min-height: 100vh;
+      padding: 30px 20px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      color: var(--green1);
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      margin-bottom: 30px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 15px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 30px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar input[type="text"] {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .toolbar input[type="text"]:focus {
+      outline: none;
+      border-color: var(--green1);
+    }
+
+    .btn {
+      background: var(--green3);
+      color: var(--green1);
+      border: 1px solid var(--green2);
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.9rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--green2); color: #fff; }
+
+    .upload-area {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 30px;
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 30px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+      position: relative;
+    }
+
+    .upload-area:hover, .upload-area.drag {
+      border-color: var(--green1);
+      color: var(--text);
+    }
+
+    .upload-area input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .upload-area p { font-size: 1rem; letter-spacing: 2px; }
+    .upload-area span { font-size: 0.8rem; margin-top: 6px; display: block; }
+
+    .name-prompt {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 30px;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .name-prompt.visible { display: flex; }
+    .name-prompt span { color: var(--muted); font-size: 0.9rem; flex: 1; min-width: 150px; }
+
+    .name-prompt input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      flex: 2;
+      min-width: 150px;
+    }
+
+    .name-prompt input:focus { outline: none; border-color: var(--green1); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .sound-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.15s;
+    }
+
+    .sound-card:hover { border-color: var(--green1); }
+    .sound-card.playing { border-color: var(--green1); background: var(--green3); }
+
+    .sound-name {
+      font-size: 0.95rem;
+      letter-spacing: 1px;
+      color: var(--text);
+      word-break: break-word;
+      text-transform: uppercase;
+    }
+
+    .card-btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .play-btn {
+      background: var(--green2);
+      color: var(--green1);
+      border: 1px solid var(--green1);
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.85rem;
+      flex: 1;
+      transition: background 0.15s;
+      letter-spacing: 1px;
+    }
+
+    .play-btn:hover { background: var(--green1); color: #000; }
+
+    .loop-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .loop-btn.active { color: var(--green1); border-color: var(--green1); }
+
+    .del-btn {
+      background: transparent;
+      color: #5a2a2a;
+      border: 1px solid #3a1a1a;
+      padding: 8px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .del-btn:hover { color: #ff5555; border-color: #ff5555; }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 60px 0;
+      font-size: 0.9rem;
+      letter-spacing: 2px;
+      grid-column: 1/-1;
+    }
+
+    .size-warning {
+      color: #ff9955;
+      font-size: 0.8rem;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .size-warning.visible { display: block; }
+  </style>
+</head>
+<body>
+
+  <h1>🟢 Soundboard</h1>
+
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="SUCHEN...">
+  </div>
+
+  <div class="upload-area" id="uploadArea">
+    <input type="file" id="fileInput" accept="audio/*">
+    <p>📂 SOUND HOCHLADEN</p>
+    <span>MP3, WAV, OGG – reinziehen oder klicken</span>
+  </div>
+
+  <p class="size-warning" id="sizeWarning">⚠️ Datei zu groß! Bitte unter 4MB bleiben.</p>
+
+  <div class="name-prompt" id="namePrompt">
+    <span id="fileName">–</span>
+    <input type="text" id="nameInput" placeholder="Name für den Sound...">
+    <button class="btn" id="saveBtn">SPEICHERN</button>
+    <button class="btn" id="cancelBtn" style="color:var(--muted)">ABBRECHEN</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <script>
+    let sounds = [];
+    let pendingFile = null;
+    let currentAudio = null;
+
+    function load() {
+      try { sounds = JSON.parse(localStorage.getItem('sb_sounds') || '[]'); }
+      catch { sounds = []; }
+      render();
+    }
+
+    function save() {
+      try {
+        localStorage.setItem('sb_sounds', JSON.stringify(sounds));
+      } catch(e) {
+        alert('Speicher voll! Lösch ein paar Sounds.');
+      }
+    }
+
+    function render(filter = '') {
+      const grid = document.getElementById('grid');
+      const list = filter
+        ? sounds.filter(s => s.name.toLowerCase().includes(filter.toLowerCase()))
+        : sounds;
+
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="empty">KEINE SOUNDS – LAD WAS HOCH</div>';
+        return;
+      }
+
+      grid.innerHTML = list.map(s => `
+        <div class="sound-card" id="card-${s.id}">
+          <div class="sound-name">${s.name}</div>
+          <div class="card-btns">
+            <button class="play-btn" onclick="playSound('${s.id}')">▶ PLAY</button>
+            <button class="loop-btn" id="loop-${s.id}" onclick="toggleLoop('${s.id}')">🔁</button>
+            <button class="del-btn" onclick="deleteSound('${s.id}')">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function playSound(id) {
+      const sound = sounds.find(s => s.id === id);
+      if (!sound) return;
+
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+        document.querySelectorAll('.sound-card').forEach(c => c.classList.remove('playing'));
+      }
+
+      const loopBtn = document.getElementById('loop-' + id);
+      const isLoop  = loopBtn?.classList.contains('active');
+
+      const audio = new Audio(sound.dataUrl);
+      audio.loop = isLoop;
+      audio.play();
+      currentAudio = audio;
+
+      const card = document.getElementById('card-' + id);
+      card?.classList.add('playing');
+      audio.onended = () => card?.classList.remove('playing');
+    }
+
+    function toggleLoop(id) {
+      document.getElementById('loop-' + id)?.classList.toggle('active');
+    }
+
+    function deleteSound(id) {
+      if (!confirm('Sound löschen?')) return;
+      sounds = sounds.filter(s => s.id !== id);
+      save();
+      render(document.getElementById('search').value);
+    }
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('audio/')) return;
+
+      const warning = document.getElementById('sizeWarning');
+      if (file.size > 4 * 1024 * 1024) {
+        warning.classList.add('visible');
+        return;
+      }
+      warning.classList.remove('visible');
+
+      pendingFile = file;
+      document.getElementById('fileName').textContent = file.name;
+      document.getElementById('nameInput').value = file.name.replace(/\.[^.]+$/, '');
+      document.getElementById('namePrompt').classList.add('visible');
+    }
+
+    document.getElementById('fileInput').addEventListener('change', e => {
+      handleFile(e.target.files[0]);
+    });
+
+    const area = document.getElementById('uploadArea');
+    area.addEventListener('dragover', e => { e.preventDefault(); area.classList.add('drag'); });
+    area.addEventListener('dragleave', () => area.classList.remove('drag'));
+    area.addEventListener('drop', e => {
+      e.preventDefault();
+      area.classList.remove('drag');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const name = document.getElementById('nameInput').value.trim();
+      if (!name || !pendingFile) return;
+
+      const reader = new FileReader();
+      reader.onload = e => {
+        sounds.push({ id: Date.now().toString(), name, dataUrl: e.target.result });
+        save();
+        render(document.getElementById('search').value);
+        document.getElementById('namePrompt').classList.remove('visible');
+        document.getElementById('fileInput').value = '';
+        pendingFile = null;
+      };
+      reader.readAsDataURL(pendingFile);
+    });
+
+    document.getElementById('cancelBtn').addEventListener('click', () => {
+      pendingFile = null;
+      document.getElementById('namePrompt').classList.remove('visible');
+      document.getElementById('fileInput').value = '';
+    });
+
+    document.getElementById('search').addEventListener('input', e => {
+      render(e.target.value);
+    });
+
+    load();
+  </script>
+</body>
+</html>
